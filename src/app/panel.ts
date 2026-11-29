@@ -121,7 +121,7 @@ export class Instrument {
       case 'Settings':
         body = setting('sound','Ambient sound',a.sound(),a.audioUnavailable()?'Audio unavailable':'',a.audioUnavailable()) +
           setting('motion','Reduced motion',a.motion()) +
-          setting('autoplay','Autoplay',a.autoplay() && !a.motion(),a.motion()?'Paused while reduced motion is on.':'After 45 seconds of quiet.',a.motion()) +
+          setting('autoplay','Autoplay',a.autoplay() && !a.motion(),a.motion()?'Paused while reduced motion is on.':'After 30 seconds of quiet.',a.motion()) +
           `<div class="quality-setting"><label for="quality">Visual quality</label><output for="quality">${a.quality()}</output><input id="quality" type="range" min="0" max="3" step="1" value="${qualityStops.indexOf(a.quality())}" aria-valuetext="${a.quality()}"><div class="range-labels" aria-hidden="true"><span>Auto</span><span>High</span></div></div>`
         break
       case 'Evidence':

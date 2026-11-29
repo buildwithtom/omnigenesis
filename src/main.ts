@@ -89,7 +89,9 @@ function toggleSound() {
   if (score.enabled) startSound()
 }
 const instrument = new Instrument({
-  index: () => Math.max(0, currentIndex), jump: i => jump(i), replay,
+  index: () => Math.max(0, currentIndex),
+  jump: i => { currentIndex = -1; jump(i) },
+  replay,
   sound: () => score.enabled && !failedAudio, audioUnavailable: () => failedAudio, toggleSound,
   motion: () => reduced,
   toggleMotion: () => { reduced = !reduced; saveSetting('motion', String(reduced)); resetIdle(); invalidate() },
@@ -116,7 +118,7 @@ function resetIdle(stopAtVisible = true) {
     invalidate()
   }
   autoAdvancing = false
-  armAutoplay(45_000)
+  armAutoplay(30_000)
 }
 el<HTMLDialogElement>('instrument').addEventListener('close', () => { resetIdle(); invalidate() })
 for (const event of ['wheel','pointerdown','pointermove','keydown','click']) {
@@ -190,7 +192,7 @@ function tick(now: number) {
   }
   if (autoAdvancing && rendered === target) {
     autoAdvancing = false
-    if (!ending) armAutoplay(12_000)
+    if (!ending) armAutoplay(9_000)
   }
   const animate = !reduced && !instrument.isOpen && canvas.dataset.renderer === 'webgl' && (frame.index > 0 || frame.mix > 0)
   if (animate) {
@@ -201,7 +203,7 @@ function tick(now: number) {
   const travelling = now - lastInput < 230 || Math.abs(target-rendered) > .001
   if (travelling && released && !reduced &&
       ((direction > 0 && frame.local > .72) || (direction < 0 && frame.local < .25))) caption.depart()
-  const lettering = caption.advance(instrument.isOpen ? 0 : dt, travelling, reduced)
+  const lettering = caption.advance(instrument.isOpen ? 0 : dt, reduced)
   dirty = false
   if (diagnostic) diagnostic.textContent = `${(interval*1000).toFixed(1)} ms · ${Math.round(1/interval)} fps · ${renderer?.draws ?? 0} draws · ${quality.active}`
   if (!document.hidden && !instrument.isOpen && (rendered !== target || animate || lettering)) {

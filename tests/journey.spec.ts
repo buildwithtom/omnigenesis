@@ -92,14 +92,14 @@ test('idle playback waits, yields to input, and pauses inside the index',async({
   await page.clock.install()
   await page.goto('/')
   await expect(page.locator('#begin')).toBeVisible()
-  await page.clock.fastForward(40_000)
+  await page.clock.fastForward(25_000)
   expect(await page.evaluate(()=>scrollY)).toBe(0)
   await openIndex(page)
   await page.clock.fastForward(60_000)
   expect(await page.evaluate(()=>scrollY)).toBe(0)
   await page.keyboard.press('Escape')
   await expect(page.locator('#menu-trigger')).toHaveAttribute('aria-expanded','false')
-  await page.clock.fastForward(40_000)
+  await page.clock.fastForward(25_000)
   expect(await page.evaluate(()=>scrollY)).toBe(0)
   await page.clock.fastForward(5_100)
   await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(100)
@@ -252,10 +252,19 @@ test('a luminous cloud moves at rest and lettering yields to dust on scroll',asy
   })).toBe(true)
   await page.screenshot({path:info.outputPath('dispersal.png')})
   await expect(page.locator('#letter-dust')).toBeHidden()
-  await expect(caption).toHaveCSS('opacity','1')
-  await expect(page.locator('#chapter-heading')).toHaveCSS('mask-image','none')
+  await expect(caption).toHaveCSS('opacity','0')
   await page.mouse.wheel(0,-75)
-  await expect(page.locator('#letter-dust')).toBeVisible()
+  const stayedHidden = await caption.evaluate(async el=>{
+    const start = performance.now()
+    while (performance.now() - start < 1800) {
+      await new Promise(requestAnimationFrame)
+      if (getComputedStyle(el).opacity !== '0' || !el.inert) return false
+    }
+    return true
+  })
+  expect(stayedHidden).toBe(true)
+  await go(page,6)
+  await expect(caption).toHaveCSS('opacity','1')
 })
 
 test('a fast fling leaves time to see the transparency scene and can be reversed',async({page},info)=>{
@@ -279,7 +288,7 @@ test('a fast fling leaves time to see the transparency scene and can be reversed
   await expect(page.locator('.mouse-wheel')).toHaveCSS('animation-name','none')
 })
 
-test('a nudge preserves the line, and a pause in the blend restores its evidence', async({page})=>{
+test('a nudge preserves the line, and evidence stays available in the index after dispersal', async({page})=>{
   await page.goto('/')
   await go(page,4)
   const caption = page.locator('.caption')
@@ -293,9 +302,16 @@ test('a nudge preserves the line, and a pause in the blend restores its evidence
   await page.evaluate(y=>scrollTo(0,y),parked)
   await expect(page.locator('#letter-dust')).toBeVisible()
   await expect(page.locator('#letter-dust')).toBeHidden()
-  await expect(caption).toHaveCSS('opacity','1')
-  await page.locator('#caption-link').click()
+  await expect(caption).toHaveCSS('opacity','0')
+  await evidence(page)
   await expect(panel(page).getByRole('heading',{level:2})).toHaveText(chapters[4].title)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('ArrowRight')
+  await scene(page,5)
+  await expect(caption).toHaveCSS('opacity','1')
+  await page.keyboard.press('ArrowLeft')
+  await scene(page,4)
+  await expect(caption).toHaveCSS('opacity','1')
 })
 
 test('one fling lands in the adjacent chapter and replay shows its development again', async({page})=>{
