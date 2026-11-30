@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { chapters } from '../src/content/chapters'
+import { chaptersFor } from '../src/content/journey'
+const chapters=chaptersFor('cosmos')
 import { makeTimeline } from '../src/engine/timeline'
-const earth = chapters.length - 1
+const earth = chapters.findIndex(c=>c.id==='earth')
 const milkyWay = chapters.findIndex(c=>c.id==='milky-way')
 const solar = chapters.findIndex(c=>c.id==='solar-system')
 const scene = (p:Page,n:number)=>expect(p.locator('#stage')).toHaveAttribute('data-scene',chapters[n].id)
@@ -16,7 +17,7 @@ const go=async(p:Page,n:number)=>{
 const evidence=async(p:Page)=>{await openIndex(p);await panel(p).getByRole('button',{name:'Evidence',exact:true}).click()}
 test('the instrument visits each scene and opens its sources',async({page})=>{
   const errors:string[]=[];page.on('pageerror',err=>errors.push(err.message))
-  await page.goto('/')
+  await page.goto('/cosmos/')
   await expect(page.locator('#cosmos')).toHaveAttribute('data-renderer','webgl')
   expect((await page.locator('#stage').innerText()).trim()).toBe('')
   await expect(page.locator('.mouse-wheel')).toBeVisible()
@@ -28,18 +29,18 @@ test('the instrument visits each scene and opens its sources',async({page})=>{
     return Math.round(performance.measure('first-readable-line','journey-start').duration)
   })
   console.log('First caption at 90% opacity (ms)',arrival)
-  for(let i=1;i<chapters.length;i++)await go(page,i)
+  for(let i=1;i<=earth;i++)await go(page,i)
   await evidence(page)
   await expect(panel(page).getByText('Isotopic dating')).toBeVisible()
   await page.keyboard.press('Escape')
   await page.keyboard.press('End')
-  await expect(page.getByText('Act II — The Living Earth',{exact:true})).toBeVisible()
+  await expect(page.locator('#caption-link')).toHaveText(chapters.at(-1)!.narrative)
   await page.keyboard.press('Home')
   await expect(page.locator('#stage')).toHaveClass(/opening/)
   expect(errors).toEqual([])
 })
 test('native scroll, reversals, reload, resize and keyboard focus',async({page})=>{
-  await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/')
+  await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/cosmos/')
   const start=await page.evaluate(()=>scrollY)
   await page.mouse.wheel(0,125);await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(start)
   for(const delta of [500,800,-320,1200,-260])await page.mouse.wheel(0,delta)
@@ -56,7 +57,7 @@ test('native scroll, reversals, reload, resize and keyboard focus',async({page})
 })
 test('index pages, bottom settings, switches and quality slider',async({page},info)=>{
   await page.setViewportSize({width:390,height:844})
-  await page.goto('/')
+  await page.goto('/cosmos/')
   await openIndex(page)
   await page.screenshot({path:info.outputPath('index-mobile.png')})
   await panel(page).getByRole('button',{name:'Chapters'}).click()
@@ -66,7 +67,8 @@ test('index pages, bottom settings, switches and quality slider',async({page},in
   await expect(panel(page).getByRole('button',{name:'Chapters'})).toBeFocused()
   await panel(page).getByRole('button',{name:'Settings'}).click()
   const sound = panel(page).getByRole('switch',{name:'Ambient sound'})
-  await expect(sound).toBeChecked()
+  await expect(sound).not.toBeChecked()
+  await sound.check()
   await sound.uncheck()
   const autoplay = panel(page).getByRole('switch',{name:'Autoplay'})
   await expect(autoplay).toBeChecked()
@@ -90,7 +92,7 @@ test('index pages, bottom settings, switches and quality slider',async({page},in
 })
 test('idle playback waits, yields to input, and pauses inside the index',async({page})=>{
   await page.clock.install()
-  await page.goto('/')
+  await page.goto('/cosmos/')
   await expect(page.locator('#begin')).toBeVisible()
   await page.clock.fastForward(25_000)
   expect(await page.evaluate(()=>scrollY)).toBe(0)
@@ -110,10 +112,10 @@ test('idle playback waits, yields to input, and pauses inside the index',async({
 })
 test('reduced-motion mobile layouts, end state and rotation',async({page})=>{
   await page.setViewportSize({width:390,height:844});await page.emulateMedia({reducedMotion:'reduce'})
-  await page.goto('/');await go(page,7)
+  await page.goto('/cosmos/');await go(page,7)
   await page.setViewportSize({width:844,height:390});await scene(page,7)
   await page.setViewportSize({width:390,height:844});await page.keyboard.press('End')
-  await expect(page.locator('#conclusion')).toBeVisible()
+  await expect(page.locator('#caption-link')).toHaveText(chapters.at(-1)!.narrative)
   const collision=await page.evaluate(()=>{
     const caption=document.querySelector('.caption')!.getBoundingClientRect()
     return caption.bottom>innerHeight || caption.top<0
@@ -122,7 +124,7 @@ test('reduced-motion mobile layouts, end state and rotation',async({page})=>{
 })
 test('text journey survives a missing shader module and unavailable WebGL',async({page})=>{
   await page.route('**/src/engine/renderer.ts*',route=>route.abort())
-  await page.goto('/');await expect(page.locator('#cosmos')).toHaveAttribute('data-renderer','fallback')
+  await page.goto('/cosmos/');await expect(page.locator('#cosmos')).toHaveAttribute('data-renderer','fallback')
   await go(page,5);await evidence(page)
   await expect(panel(page).getByText('Structure formation model')).toBeVisible()
   await page.unrouteAll()
@@ -136,7 +138,7 @@ test('text journey survives a missing shader module and unavailable WebGL',async
   await go(page,earth)
 })
 test('context restoration reconstructs the active scene',async({page})=>{
-  await page.goto('/');await expect(page.locator('#cosmos')).toHaveAttribute('data-renderer','webgl');await go(page,8)
+  await page.goto('/cosmos/');await expect(page.locator('#cosmos')).toHaveAttribute('data-renderer','webgl');await go(page,8)
   await page.evaluate(()=>{
     const gl=document.querySelector('canvas')!.getContext('webgl')!
     const extension=gl.getExtension('WEBGL_lose_context')!
@@ -147,7 +149,7 @@ test('context restoration reconstructs the active scene',async({page})=>{
   await scene(page,8)
 })
 test('capture the instrument and measure a traversal',async({page},info)=>{
-  await page.goto('/?diagnostics=1');await expect(page.locator('#cosmos')).toHaveAttribute('data-renderer','webgl')
+  await page.goto('/cosmos/?diagnostics=1');await expect(page.locator('#cosmos')).toHaveAttribute('data-renderer','webgl')
   await page.evaluate(()=>document.fonts.ready)
   await page.locator('#diagnostics').evaluate(el=>el.hidden=true)
   await page.screenshot({path:info.outputPath('opening.png')})
@@ -181,7 +183,7 @@ test('touch swipes and layouts on a compact phone',async({browser,browserName})=
   const context=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:360,height:640},reducedMotion:'reduce'})
   const page=await context.newPage()
   try {
-    await page.goto('http://127.0.0.1:5173')
+    await page.goto('http://127.0.0.1:5173/cosmos/')
     await expect(page.locator('#stage')).toHaveClass(/opening/)
     const cdp=await context.newCDPSession(page)
     async function swipe(start:number,delta:number,hold=false) {
@@ -212,7 +214,7 @@ test('touch swipes and layouts on a compact phone',async({browser,browserName})=
   }finally{await context.close()}
 })
 test('opening the index stops an in-flight journey transition',async({page})=>{
-  await page.goto('/');await page.getByRole('button',{name:'Begin the journey'}).click()
+  await page.goto('/cosmos/');await page.getByRole('button',{name:'Begin the journey'}).click()
   await openIndex(page)
   const position=await page.evaluate(()=>scrollY)
   await page.evaluate(async()=>{for(let i=0;i<12;i++)await new Promise(requestAnimationFrame)})
@@ -222,7 +224,7 @@ test('opening the index stops an in-flight journey transition',async({page})=>{
 })
 test('reduced motion reconstructs a still galaxy field after visiting Earth',async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'})
-  await page.goto('/');await expect(page.locator('#cosmos')).toHaveAttribute('data-renderer','webgl')
+  await page.goto('/cosmos/');await expect(page.locator('#cosmos')).toHaveAttribute('data-renderer','webgl')
   const field={x:800,y:260,width:360,height:300}
   await go(page,7)
   const first=await page.screenshot({clip:field})
@@ -231,7 +233,7 @@ test('reduced motion reconstructs a still galaxy field after visiting Earth',asy
 })
 
 test('a luminous cloud moves at rest and lettering yields to dust on scroll',async({page},info)=>{
-  await page.goto('/')
+  await page.goto('/cosmos/')
   await go(page,6)
   const caption=page.locator('.caption')
   expect(Number(await caption.evaluate(el=>getComputedStyle(el).opacity))).toBeLessThan(.4)
@@ -268,7 +270,7 @@ test('a luminous cloud moves at rest and lettering yields to dust on scroll',asy
 })
 
 test('a fast fling leaves time to see the transparency scene and can be reversed',async({page},info)=>{
-  await page.goto('/')
+  await page.goto('/cosmos/')
   await go(page,4)
   await expect(page.locator('.caption')).toHaveCSS('opacity','1')
   await page.screenshot({path:info.outputPath('last-scattering.png')})
@@ -281,7 +283,7 @@ test('a fast fling leaves time to see the transparency scene and can be reversed
   await expect.poll(()=>page.evaluate(()=>scrollY)).toBeLessThan(start+1000)
   await scene(page,4)
   await page.keyboard.press('End')
-  await scene(page,earth)
+  await scene(page,chapters.length-1)
   await page.keyboard.press('Home')
   await expect(page.locator('#begin')).toBeVisible()
   await page.emulateMedia({reducedMotion:'reduce'})
@@ -289,7 +291,7 @@ test('a fast fling leaves time to see the transparency scene and can be reversed
 })
 
 test('a nudge preserves the line, and evidence stays available in the index after dispersal', async({page})=>{
-  await page.goto('/')
+  await page.goto('/cosmos/')
   await go(page,4)
   const caption = page.locator('.caption')
   await expect(caption).toHaveCSS('opacity','1')
@@ -315,7 +317,7 @@ test('a nudge preserves the line, and evidence stays available in the index afte
 })
 
 test('one fling lands in the adjacent chapter and replay shows its development again', async({page})=>{
-  await page.goto('/')
+  await page.goto('/cosmos/')
   await go(page,5)
   const distance = await page.evaluate(()=>document.documentElement.scrollHeight-innerHeight)
   const landing = Math.round(makeTimeline(chapters).at(6,.38)*distance)
@@ -340,7 +342,7 @@ test('one fling lands in the adjacent chapter and replay shows its development a
 
 test('uninterrupted small scrolls can pass the adjacent landing', async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'})
-  await page.goto('/')
+  await page.goto('/cosmos/')
   await go(page,5)
   const reached = await page.evaluate(async()=>{
     const start = scrollY
@@ -355,8 +357,10 @@ test('uninterrupted small scrolls can pass the adjacent landing', async({page})=
 })
 
 test('captions open their own evidence and the waveform shares the menu setting', async({page},info)=>{
-  await page.goto('/')
+  await page.goto('/cosmos/')
   const wave=page.getByRole('button',{name:'Soundtrack'})
+  await expect(wave).toHaveAttribute('aria-pressed','false')
+  await wave.click()
   await expect(wave).toHaveAttribute('aria-pressed','true')
   await wave.click()
   await openIndex(page)
@@ -397,9 +401,10 @@ test('the score produces a low signal and fades when switched off',async({page})
       return Reflect.apply(connect,this,[destination,...ports])
     } as typeof connect
   })
-  await page.goto('/')
+  await page.goto('/cosmos/')
   const waveform=page.getByRole('button',{name:'Soundtrack'})
   await page.getByRole('button',{name:'Begin the journey'}).click()
+  await waveform.click()
   const peak=()=>page.evaluate(()=>(window as Window & {scorePeak?:()=>number}).scorePeak?.() ?? 0)
   await expect.poll(peak).toBeGreaterThan(.002)
   expect(await peak()).toBeLessThan(.08)
@@ -408,7 +413,7 @@ test('the score produces a low signal and fades when switched off',async({page})
 })
 
 test('scroll moves through the Milky Way arm into the solar system',async({page})=>{
-  await page.goto('/')
+  await page.goto('/cosmos/')
   await go(page,milkyWay)
   const total=chapters.reduce((sum,c)=>sum+c.weight,0)
   const distance=await page.evaluate(()=>document.documentElement.scrollHeight-innerHeight)

@@ -1,0 +1,14 @@
+OmniGenesis — Earth artwork and sound
+
+The crust material was generated for OmniGenesis from seeded spherical noise,
+fault fields and impact relief. scripts/make-crust.mjs reproduces the material.
+The nebula, stellar field, atmospheric layers, water and microbial motifs are
+original procedural artwork. The ten WebP fallback frames are renders of those
+same scenes. No external planetary photographs or modern Earth maps are used.
+
+The late tectonic sequence incorporates the PaleoMAP PaleoCoastlines dataset
+by A. T. Kocsis and C. R. Scotese. See palaeogeography.txt for attribution,
+licensing, dates and the changes made for the atlas.
+
+All audio is generated locally with Web Audio. Instrument Serif, IBM Plex Mono
+and Radley are distributed with the accompanying SIL Open Font Licenses.

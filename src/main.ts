@@ -1,5 +1,7 @@
 import './styles/main.css'
-import { chapters } from './content/chapters'
+import { chapters as cosmosChapters } from './content/chapters'
+import { chaptersFor, earthIndex, editionAt } from './content/journey'
+import { earthTimeAt } from './engine/geological-time'
 import { Score } from './audio/score'
 import { Instrument } from './app/panel'
 import { clamp, damp, ease, makeTimeline } from './engine/timeline'
@@ -12,10 +14,17 @@ const stage = el('stage')
 const canvas = el<HTMLCanvasElement>('cosmos')
 const origin = el('origin')
 const begin = el<HTMLButtonElement>('begin')
-const conclusion = el('conclusion')
 const captionLink = el<HTMLButtonElement>('caption-link')
 const sound = el<HTMLButtonElement>('sound')
+const edition=editionAt(location.pathname)
+const chapters=chaptersFor(edition)
 const timeline = makeTimeline(chapters)
+const cosmosTimeline=makeTimeline(cosmosChapters)
+const cosmosTotal=cosmosTimeline.total
+// Reserve the original opening's scroll distance within the first Earth scene.
+// Entering Earth from Cosmos already has its own continuous visual transition.
+const introFraction=edition==='earth' ? cosmosChapters[0].weight/chapters[0].weight : 0
+const introEnd=introFraction ? timeline.at(0,introFraction) : timeline.starts[1]
 const score = new Score()
 const quality = new QualityControl()
 const caption = new Caption(document.querySelector('.caption')!, captionLink, el<HTMLCanvasElement>('letter-dust'))
@@ -29,7 +38,7 @@ function saveSetting(key: string, value: string) {
 }
 let reduced = readSetting('motion') === null ? motionPreference.matches : readSetting('motion') === 'true'
 let autoplay = readSetting('autoplay') !== 'false'
-score.enabled = readSetting('sound') !== 'false'
+score.enabled = readSetting('sound') === 'true'
 const savedQuality = readSetting('quality')
 if (savedQuality && ['High','Balanced','Low','Auto'].includes(savedQuality)) quality.mode = savedQuality as Quality
 
@@ -42,18 +51,34 @@ let gestureStart = 0, direction = 0, flingOrigin = -1
 let released = false
 const frame = {index:0, local:0, mix:0}
 history.scrollRestoration = 'manual'
-const savedPosition = Number.isFinite(history.state?.omniProgress) ? clamp(history.state.omniProgress) : 0
+function sceneFromHash() {
+  const id=location.hash.slice(1)
+  const index=chapters.findIndex(c=>c.id===id)
+  return index<0 && id==='earth' ? chapters.findIndex(c=>c.id==='world-is-born') : index
+}
+function restorePosition() {
+  const state=history.state
+  if(!Number.isFinite(state?.omniProgress)) return 0
+  if(state.omniPacing===2 && edition==='journey') {
+    const old=cosmosTimeline.evaluate(state.omniProgress)
+    const id=cosmosChapters[old.index].id
+    const index=chapters.findIndex(c=>c.id===(id==='earth'?'world-is-born':id))
+    return timeline.at(index,old.local)
+  }
+  return state.omniEdition===edition ? clamp(state.omniProgress) : 0
+}
+const savedPosition=restorePosition()
 function rememberPosition() {
-  history.replaceState({...history.state, omniProgress:clamp(scrollY / distance)}, '')
+  history.replaceState({...history.state, omniEdition:edition, omniProgress:clamp(scrollY / distance)}, '')
 }
 
 function entryPoint(index: number) {
-  return chapters[index].entry ?? (index === 0 ? 0 : .38)
+  return chapters[index].entry ?? (chapters[index].id === 'unknown' ? 0 : .38)
 }
 function jump(index: number, local = entryPoint(index), interpolate = false) {
   direction = 0
   if (interpolate && index !== currentIndex && !reduced) caption.depart()
-  window.scrollTo({top: Math.round(timeline.at(index, local) * distance), behavior:'instant'})
+  window.scrollTo({top: (local===0 ? Math.ceil : Math.round)(timeline.at(index, local) * distance), behavior:'instant'})
   target = clamp(scrollY / distance)
   if (!interpolate || reduced) rendered = target
   rememberPosition()
@@ -65,7 +90,8 @@ function replay(index: number) {
   jump(index, reduced ? entryPoint(index) : .69, true)
 }
 function next() {
-  if (currentIndex >= chapters.length - 1) jump(currentIndex, 1, true)
+  if (introFraction && currentIndex===0 && frame.local<introFraction) jump(0,entryPoint(0),true)
+  else if (currentIndex >= chapters.length - 1) jump(currentIndex, 1, true)
   else jump(currentIndex + 1, undefined, true)
 }
 function syncSound() {
@@ -75,7 +101,11 @@ function syncSound() {
 }
 function startSound() {
   if (failedAudio || !score.enabled || score.playing) return
-  void score.start().then(() => score.visibility(rendered)).catch(error => {
+  void score.start().then(() => {
+    score.visibility(rendered)
+    const planet=earthIndex.get(chapters[frame.index].id)
+    score.soundscape(planet===undefined ? -1 : planet+frame.local)
+  }).catch(error => {
     if (error?.name === 'NotAllowedError') return // Retry on the next user activation.
     failedAudio = true
     syncSound()
@@ -90,6 +120,10 @@ function toggleSound() {
 }
 const instrument = new Instrument({
   index: () => Math.max(0, currentIndex),
+  currentTime:()=>{
+    const index=earthIndex.get(chapters[frame.index].id)
+    return index===undefined ? chapters[frame.index].time : earthTimeAt(index,frame.local,frame.index===chapters.length-1)
+  },
   jump: i => { currentIndex = -1; jump(i) },
   replay,
   sound: () => score.enabled && !failedAudio, audioUnavailable: () => failedAudio, toggleSound,
@@ -99,7 +133,7 @@ const instrument = new Instrument({
   toggleAutoplay: () => { autoplay = !autoplay; saveSetting('autoplay', String(autoplay)); resetIdle() },
   quality: () => quality.mode,
   setQuality: q => { quality.mode = q; saveSetting('quality',q); renderer?.resize(quality.active); invalidate() },
-})
+},chapters,edition)
 let idleTimer: number | undefined
 let autoAdvancing = false
 function armAutoplay(delay: number) {
@@ -135,10 +169,14 @@ captionLink.addEventListener('click', () => instrument.open('Evidence', captionL
 window.addEventListener('keydown', e => {
   if (instrument.isOpen || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
   switch (e.key) {
-    case 'Home': e.preventDefault(); jump(0); break
+    case 'Home': e.preventDefault(); jump(0,0); break
     case 'End': e.preventDefault(); jump(chapters.length - 1, 1); break
     case 'ArrowRight': e.preventDefault(); next(); break
-    case 'ArrowLeft': e.preventDefault(); jump(Math.max(0,currentIndex - 1)); break
+    case 'ArrowLeft':
+      e.preventDefault()
+      if (currentIndex > 0) jump(currentIndex - 1)
+      else jump(0,0)
+      break
   }
 })
 motionPreference.addEventListener('change', () => {
@@ -158,26 +196,39 @@ function updatePosition() {
   const {index, local, mix} = frame
   const chapter = chapters[index]
   const done = index === chapters.length - 1 && local >= .91
-  if (index !== currentIndex || done !== ending) {
+  ending = done
+  const earthIntro=index===0 && local<introFraction
+  const opening=chapter.id==='unknown' || earthIntro
+  if (index !== currentIndex || opening!==stage.classList.contains('opening')) {
     currentIndex = index
-    ending = done
     stage.dataset.scene = chapter.id
-    stage.classList.toggle('opening', index === 0)
-    origin.hidden = index !== 0
-    conclusion.hidden = !done
-    captionLink.disabled = done
-    if (!done) captionLink.setAttribute('aria-label', chapter.narrative + ' Read evidence.')
-    else captionLink.removeAttribute('aria-label')
-    caption.setText(index === 0 ? '' : done ? 'Act II — The Living Earth' : chapter.narrative)
+    const earth=earthIndex.has(chapter.id)
+    stage.classList.toggle('opening', opening)
+    stage.dataset.act=earth?'earth':'cosmos'
+    document.title=earth ? chapter.title+' · Earth — OmniGenesis' : 'OmniGenesis — The History of Everything'
+    if(earth) {
+      const still=new URL(`./visuals/stills/${chapter.id}.webp`,import.meta.url)
+      el('earth-fallback').style.setProperty('--still',`url("${still.href}")`)
+    }
+    origin.hidden = !opening
+    captionLink.setAttribute('aria-label', chapter.narrative + ' Read evidence.')
+    caption.setText(opening ? '' : chapter.narrative)
     el('announce').textContent = chapter.title + '. ' + chapter.time + '. ' + chapter.description
   }
-  begin.hidden = index !== 0
-  if (index === 0) {
-    origin.style.opacity = String(1 - mix)
-    begin.style.opacity = String(1 - .65 * ease((local - .77) / .23))
+  const planet=earthIndex.get(chapter.id)
+  begin.hidden = !opening
+  if (opening) {
+    const progress=earthIntro ? local/introFraction : local
+    const reveal=earthIntro ? ease((progress-.025)/.975) : mix
+    origin.style.opacity = String(1 - reveal)
+    begin.style.opacity = String(1 - .65 * ease((progress - .77) / .23))
+    if(earthIntro) stage.style.setProperty('--scene-opacity',String(reveal))
+  } else if(introFraction) {
+    stage.style.removeProperty('--scene-opacity')
   }
   stage.dataset.reduced = String(reduced)
   score.update(rendered)
+  score.soundscape(planet===undefined ? -1 : planet+local)
 }
 
 function tick(now: number) {
@@ -186,15 +237,15 @@ function tick(now: number) {
   const dt = Math.min(.08, interval)
   const changed = rendered !== target || dirty
   if (changed) {
-    const leavingOpening = rendered < timeline.starts[1] && target >= timeline.starts[1]
-    rendered = reduced ? target : damp(rendered, target, dt, leavingOpening ? .026 : .018)
+    const leavingOpening = rendered < introEnd && target >= introEnd
+    rendered = reduced ? target : damp(rendered, target, dt, (leavingOpening ? .026 : .018)*cosmosTotal/timeline.total)
     updatePosition()
   }
   if (autoAdvancing && rendered === target) {
     autoAdvancing = false
     if (!ending) armAutoplay(9_000)
   }
-  const animate = !reduced && !instrument.isOpen && canvas.dataset.renderer === 'webgl' && (frame.index > 0 || frame.mix > 0)
+  const animate = !reduced && !instrument.isOpen && canvas.dataset.renderer === 'webgl' && (!stage.classList.contains('opening') || frame.local > .025)
   if (animate) {
     ambient += dt
     if (lastTime && quality.sample(interval)) renderer?.resize(quality.active)
@@ -218,9 +269,9 @@ function invalidate() { dirty = true; schedule() }
 
 function resize(first = false) {
   if (first) {
-    const existing = history.state?.omniPacing === 2 ? history.state.omniDistance : 0
+    const existing = history.state?.omniPacing === 3 && history.state.omniEdition===edition ? history.state.omniDistance : 0
     distance = Number.isFinite(existing) && existing > 0 ? existing : Math.round(Math.max(520,innerHeight)*timeline.total*2.2)
-    history.replaceState({...history.state,omniDistance:distance,omniPacing:2},'')
+    history.replaceState({...history.state,omniEdition:edition,omniDistance:distance,omniPacing:3},'')
   }
   el('scroll-space').style.setProperty('--journey-distance', distance + 'px')
   target = clamp(scrollY / distance)
@@ -234,6 +285,8 @@ if (savedPosition > 0) {
   window.scrollTo({top:Math.round(distance * savedPosition),behavior:'instant'})
   target = rendered = clamp(scrollY / distance)
 }
+if (sceneFromHash()>=0 && !savedPosition) jump(sceneFromHash())
+window.addEventListener('hashchange',()=>{const i=sceneFromHash();if(i>=0) jump(i)})
 updatePosition()
 window.addEventListener('resize', () => resize())
 window.addEventListener('touchstart', () => { direction = 0 }, {passive:true})

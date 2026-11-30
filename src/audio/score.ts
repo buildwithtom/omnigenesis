@@ -28,7 +28,11 @@ export class Score {
   private phrase?: AudioBufferSourceNode
   private tones: OscillatorNode[] = []
   private last = -1
-  enabled = true
+  private air?: AudioBufferSourceNode
+  private colour?: BiquadFilterNode
+  private atmosphere?: GainNode
+  private epoch = -1
+  enabled = false
   get playing() { return this.enabled && !!this.master && this.ctx?.state === 'running' }
 
   private init(ctx: AudioContext) {
@@ -52,6 +56,24 @@ export class Score {
     tail.gain.value = .18
     phrase.connect(echo).connect(tail).connect(master)
     phrase.start()
+    // A looping noise bed moves from filtered rumble to wind and submerged surf.
+    const noise=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate)
+    const channel=noise.getChannelData(0)
+    let seed=39261, brown=0
+    for(let i=0;i<channel.length;i++){
+      seed=(Math.imul(1664525,seed)+1013904223)>>>0
+      brown=.975*brown+.16*(seed/2147483648-1)
+      channel[i]=brown
+    }
+    const air=this.air=ctx.createBufferSource()
+    air.buffer=noise
+    air.loop=true
+    const colour=this.colour=ctx.createBiquadFilter()
+    colour.type='lowpass'
+    const atmosphere=this.atmosphere=ctx.createGain()
+    atmosphere.gain.value=0
+    air.connect(colour).connect(atmosphere).connect(master)
+    air.start()
   }
 
   async start() {
@@ -65,6 +87,15 @@ export class Score {
     if (!this.master && this.enabled && this.ctx.state === 'running') this.init(this.ctx)
   }
 
+  soundscape(epoch:number) {
+    if(!this.ctx || !this.atmosphere || !this.colour || Math.abs(epoch-this.epoch)<.025) return
+    this.epoch=epoch
+    const t=this.ctx.currentTime
+    const ocean=Math.exp(-Math.pow((epoch-4.8)/1.0,2))
+    const air=Math.exp(-Math.pow((epoch-8.2)/1.5,2))
+    this.colour.frequency.setTargetAtTime(105+ocean*1250+air*670,t,.42)
+    this.atmosphere.gain.setTargetAtTime(epoch<0?0:.16+.28*ocean+.16*air,t,.45)
+  }
   update(progress: number) {
     if (!this.ctx || !this.master || progress === this.last) return
     this.last = progress
@@ -75,5 +106,5 @@ export class Score {
     this.tones.forEach((tone,i)=>tone.detune.setTargetAtTime((i-1)*progress*2,t,.8))
   }
   visibility(progress:number){this.last=-1;this.update(progress)}
-  dispose(){this.phrase?.stop();this.tones.forEach(tone=>tone.stop());void this.ctx?.close()}
+  dispose(){this.air?.stop();this.phrase?.stop();this.tones.forEach(tone=>tone.stop());void this.ctx?.close()}
 }
