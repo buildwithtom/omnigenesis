@@ -63,7 +63,7 @@ const scenes: Omit<EarthChapter, 'age'>[] = [
     yearsAgo: 3.5e9, weight: 1.24,
     narrative: 'And somewhere in this ancient world, matter became life.',
     description: 'In Western Australia, layered rocks preserve evidence of microbial communities about 3.5 billion years ago. Nearby, younger reefs preserve the shapes of ancient microbial mats that grew in shallow seas.',
-    uncertainty: 'The oldest surviving traces give a minimum age for life. Earlier candidates remain debated. The organisms beneath this imagined sea stand for early microbial life. Its birthplace and first appearance are unknown.',
+    uncertainty: 'The oldest surviving traces give a minimum age for life. Earlier candidates remain debated. The layered mat in this reconstruction represents an early microbial community. Its birthplace and first appearance are unknown.',
     evidenceType: 'Microbial deposits', sources: ['dresser', 'ancientReef', 'iron'],
   },
   {

@@ -171,3 +171,35 @@ test('revisiting geological epochs reuses GPU resources and pauses rendering in 
   await frames()
   expect((await counts()).draws).toBe(parked.draws)
 })
+
+test('the shore landing and submerged mat have distinct, reversible water-level views',async({page},info)=>{
+  await page.emulateMedia({reducedMotion:'reduce'})
+  const errors:string[]=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('console',m=>{if(m.type()==='error') errors.push(m.text())})
+  await page.goto('/earth/#world-without-life')
+  await expect(page.locator('#cosmos')).toHaveAttribute('data-renderer','webgl')
+  await page.waitForFunction(()=>{
+    const gl=document.querySelector('canvas')!.getContext('webgl')!
+    const program=gl.getParameter(gl.CURRENT_PROGRAM)
+    return program && Array.from(gl.getUniform(program,gl.getUniformLocation(program,'inletReady'))).every(v=>v===1)
+  })
+  await seek(page,5,.38)
+  const crop={x:730,y:270,width:450,height:360}
+  const shore=await page.screenshot({clip:crop})
+  await page.screenshot({path:info.outputPath('basalt-shore.png')})
+  await seek(page,5,.665)
+  const crossing=await page.screenshot({clip:crop})
+  expect(crossing.equals(shore)).toBe(false)
+  await seek(page,5,.38)
+  expect(shore.equals(await page.screenshot({clip:crop}))).toBe(true)
+  await selectScene(page,6)
+  const submerged=await page.screenshot({clip:crop})
+  expect(submerged.equals(shore)).toBe(false)
+  await page.screenshot({path:info.outputPath('microbial-mat.png')})
+  await page.setViewportSize({width:390,height:844})
+  await page.screenshot({path:info.outputPath('microbial-mat-mobile.png')})
+  await selectScene(page,5)
+  await page.screenshot({path:info.outputPath('basalt-shore-mobile.png')})
+  expect(errors).toEqual([])
+})

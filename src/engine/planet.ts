@@ -32,7 +32,7 @@ const poses: Record<string,PlanetState> = {
   },
   'world-without-life': {
     cue: 5, radius: .55, magma: .035, oceans: .87, ice: 0, haze: .57, clouds: .35,
-    rotation: 1.15, disc: 0, oxidation: 0, submersion: 0, plates: 0, volcanism: .22,
+    rotation: 1.15, disc: 0, oxidation: 0, submersion: .43, plates: 0, volcanism: .22,
   },
   'first-spark': {
     cue: 6, radius: 1.54, magma: 0, oceans: .94, ice: 0, haze: .65, clouds: .28,
@@ -59,6 +59,7 @@ export function samplePlanet(id:string, next:string|undefined, local:number, out
   for (const key of keys) out[key] = (1-t)*from[key] + t*to[key]
   // Effect cue positions belong to the authored track, independent of menu order.
   out.cue=from.cue+((next && poses[next] ? to.cue : from.cue+1)-from.cue)*local
+  if(id==='first-spark' && next==='oxygen-revolution') out.submersion=1-ease((local-.64)/.36)
   // Two Cryogenian glaciations, with open water between their peaks.
   if(id==='oxygen-revolution') out.ice=.10*ease((local-.95)/.05)
   if(id==='frozen-planet'){

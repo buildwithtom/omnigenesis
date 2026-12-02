@@ -119,6 +119,8 @@ dialog h2{font:italic 400 clamp(37px,3.8vw,52px)/1.08 var(--book);margin-bottom:
 #caption-link:not(:disabled)::after{content:'+';display:inline-block;margin-left:.3em;vertical-align:super;font:400 .31em/1 var(--mono);color:#cebc98}
 
 #earth-fallback{display:none;position:absolute;inset:0;z-index:-2;background-image:var(--still);background-size:cover;background-position:65% center}
+#stage[data-scene=world-without-life] #earth-fallback{background-position:48% center}
+#stage[data-scene=first-spark] #earth-fallback{background-position:57% center}
 #stage[data-act=earth]:has(#cosmos:not([data-renderer=webgl])) #earth-fallback{display:block}
 .edition-links{display:flex;flex-wrap:wrap;gap:10px 20px;margin-bottom:20px}
 .edition-links a{font:italic 18px/1.4 'Radley',Georgia,serif;color:#ddc6a6;text-underline-offset:4px}

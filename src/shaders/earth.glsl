@@ -3,7 +3,7 @@
 uniform vec4 geology;    // radius, melt, water, ice
 uniform vec4 climate;    // atmosphere, clouds, longitude, nebular dust
 uniform vec4 evolution;  // oxide, submersion, palaeogeography, volcanic heat
-uniform float epoch, mapping, crustReady, arrival;
+uniform float mapping, crustReady, arrival;
 uniform sampler2D crustMap, coastMap;
 const float pi = 3.14159265;
 
@@ -128,39 +128,7 @@ vec3 surface(vec3 n,vec3 light,float heat,float impact,float sceneTime) {
     return col+air*climate.x*edge*(.08+.74*max(.0,dot(n.xy,light.xy)));
 }
 
-vec3 shoreline(vec2 p,float clock) {
-    float ridge=csCloud(vec2(p.x*4.2,4.2),detail)*.15+csNoise(vec2(p.x*18.,7.))*.034;
-    float horizon=.095;
-    float y=p.y-horizon;
-    vec3 sky=mix(vec3(.52,.47,.36),vec3(.077,.16,.21),smoothstep(0.,.46,y));
-    sky+=vec3(.22,.16,.083)*exp(-abs(y)*12.);
-    if(y<ridge-.06) sky=mix(vec3(.17,.16,.14),vec3(.32,.29,.23),smoothstep(.0,.12,y));
-    if(y>=0.) return sky;
-    float z=.065/max(.008,-y);
-    float ripples=csCloud(vec2(p.x*z*28.,z*16.-clock*.16),detail);
-    float crests=smoothstep(.43,.69,ripples);
-    return mix(vec3(.025,.105,.13),vec3(.36,.45,.39),crests*exp(y*1.5))+
-           vec3(.58,.41,.19)*crests*pow(max(0.,1.-abs(p.x+.22)),8.)*exp(y*3.);
-}
-vec3 underwater(vec2 p,float clock) {
-    float ray=csCloud(vec2((p.x+.29*p.y)*8.+clock*.019,p.y*.60+2.),detail);
-    vec3 col=mix(vec3(.011,.042,.054),vec3(.069,.25,.26),(.55+.44*p.y)*ray*1.75);
-    col+=vec3(.11,.22,.19)*pow(ray,4.)*clamp(1.+p.y*1.5,0.,2.);
-    for(int i=0;i<3;i++) {
-        float k=float(i);
-        vec2 g=p*(5.+k*8.)+vec2(clock*.017,-clock*.025)+k*9.;
-        vec2 id=floor(g), v=fract(g)-(.23+.54*vec2(csHash(id),csHash(id+8.)));
-        float seed=csHash(id+39.);
-        v=csRotate(seed*6.28)*v;
-        float d=length(vec2(max(abs(v.x)-.082,0.),v.y)*vec2(1.,1.18));
-        float membrane=exp(-abs(d-.037)*155.);
-        if(seed>.82) col+=vec3(.30,.43,.31)*(.75*membrane+.14*exp(-d*23.))/(1.+k);
-        col+=vec3(.43,.49,.40)*exp(-dot(v,v)*1800.)*(.38+.22*k);
-    }
-    return col;
-}
-
-vec3 earthView(vec2 uv) {
+vec3 orbitalEarth(vec2 uv) {
     bool portrait=aspect<.91;
     float fit=portrait?min(1.,aspect*1.48):1.;
     float radius=geology.x*fit*mix(.16,1.,arrival);
@@ -223,13 +191,6 @@ vec3 earthView(vec2 uv) {
     }
     col+=vec3(1.,.57,.24)*impact*exp(-length(p-vec2(-.78,.48)*radius)*15.)*1.16;
     if(climate.w>.01) col=fragments(col,p+vec2(.28,.10),epoch+.4,climate.w,7.5);
-    float descent=evolution.y;
-    if(descent>.002) {
-        vec2 view=scenePos+vec2(0.,.16-.34*descent);
-        col=mix(col,shoreline(view,ambient),smoothstep(.01,.40,descent));
-        float immersion=smoothstep(.43,.83,descent+.14*(.5-uv.y));
-        col=mix(col,underwater(scenePos,ambient),immersion);
-    }
     // Rain catches the sidelight during condensation.
     float rain=smoothstep(3.63,4.06,epoch)*(1.-smoothstep(4.24,4.66,epoch));
     if(rain>.001){
@@ -237,4 +198,20 @@ vec3 earthView(vec2 uv) {
         col+=vec3(.22,.32,.38)*rain*pow(csNoise(drops),14.)*.26*(1.-smoothstep(.78,1.,r));
     }
     return col*vignette;
+}
+
+vec3 earthView(vec2 uv) {
+    float descent=evolution.y;
+    if(descent<=.025) return orbitalEarth(uv);
+    // The independent edition leaves the underwater record for a later orbital
+    // study. On that ascent we dissolve directly out of the submerged view.
+    bool pastShore=epoch>=6.;
+    float nearSurface=pastShore ? smoothstep(.065,.86,descent) : smoothstep(.025,.40,descent);
+    float immersion=pastShore ? 1. : smoothstep(.54,.89,descent);
+    float ready=immersion<=0. ? inletReady.x : immersion>=1. ? inletReady.y : min(inletReady.x,inletReady.y);
+    float blend=nearSurface*ready;
+    if(blend<=0.) return orbitalEarth(uv);
+    vec3 inlet=inletView(uv,descent,immersion);
+    if(blend>=1.) return inlet;
+    return mix(orbitalEarth(uv),inlet,blend);
 }

@@ -1,4 +1,8 @@
 import cosmos from '../shaders/cosmos.glsl?raw'
+import inletShader from '../shaders/tidal-inlet.glsl?raw'
+import shoreURL from '../visuals/stills/world-without-life.webp'
+import matURL from '../visuals/stills/first-spark.webp'
+import waterMaskURL from '../visuals/inlet-water-mask.svg'
 import earthShader from '../shaders/earth.glsl?raw'
 import crustURL from '../visuals/crust.webp'
 import coastURL from '../visuals/palaeogeography.png'
@@ -15,8 +19,9 @@ const fragmentSource = `precision highp float;
 varying vec2 uv;
 uniform int field;
 uniform vec2 focus;
-uniform float aspect, local, detail, alpha, zoom, ambient;
+uniform float aspect, local, detail, alpha, zoom, ambient, epoch;
 ${cosmos}
+${inletShader}
 ${earthShader}
 void main(){
  vec2 pos = focus+(uv-focus)/zoom;
@@ -38,6 +43,8 @@ export class CosmosRenderer {
   private state = newPlanetState()
   private textures: WebGLTexture[] = []
   private mapsRequested = false
+  private inletRequested = false
+  private loadedSlots = new Set<number>()
   private generation = 0
   private level: Level = 'Balanced'
   private portrait = false
@@ -68,10 +75,13 @@ export class CosmosRenderer {
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
       const pos = gl.getAttribLocation(program,'position')
       gl.enableVertexAttribArray(pos); gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0)
-      for (const key of ['field','focus','aspect','local','detail','alpha','zoom','ambient','geology','climate','evolution','epoch','mapping','arrival','crustReady','crustMap','coastMap']) this.uniforms[key] = gl.getUniformLocation(program,key)
+      for (const key of ['field','focus','aspect','local','detail','alpha','zoom','ambient','geology','climate','evolution','epoch','mapping','arrival','crustReady','crustMap','coastMap','shorePlate','matPlate','shoreWater','inletReady']) this.uniforms[key] = gl.getUniformLocation(program,key)
       gl.uniform1f(this.uniforms.crustReady,0)
       this.prepareMap('crustMap',0)
       this.prepareMap('coastMap',1)
+      this.prepareMap('shorePlate',2)
+      this.prepareMap('matPlate',3)
+      this.prepareMap('shoreWater',4)
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
       this.canvas.dataset.renderer = 'webgl'
       this.canvas.hidden = false
@@ -104,13 +114,15 @@ export class CosmosRenderer {
       gl.bindTexture(gl.TEXTURE_2D,texture)
       gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE)
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image)
+      this.loadedSlots.add(slot)
+      gl.uniform2f(this.uniforms.inletReady,Number(this.loadedSlots.has(2) && this.loadedSlots.has(4)),Number(this.loadedSlots.has(3)))
       if(slot===0) gl.uniform1f(this.uniforms.crustReady,1)
       this.invalidate()
     }
     image.src=url
   }
   private fallback() { this.canvas.hidden = true; this.canvas.dataset.renderer = 'fallback'; this.draws = 0 }
-  private lost = (event: Event) => { event.preventDefault(); this.generation++; this.textures=[]; this.mapsRequested=false; this.program=null; this.fallback(); this.invalidate() }
+  private lost = (event: Event) => { event.preventDefault(); this.generation++; this.textures=[]; this.mapsRequested=false; this.inletRequested=false; this.loadedSlots.clear(); this.program=null; this.fallback(); this.invalidate() }
   private restore = () => { this.init(); this.invalidate() }
   resize(level: Level) {
     this.level = level
@@ -135,6 +147,12 @@ export class CosmosRenderer {
       this.mapsRequested=true
       this.loadMap(crustURL,0)
       this.loadMap(coastURL,1)
+    }
+    if(!this.inletRequested && (name==='birth-of-oceans' || name==='world-without-life' || name==='first-spark')) {
+      this.inletRequested=true
+      this.loadMap(shoreURL,2)
+      this.loadMap(matURL,3)
+      this.loadMap(waterMaskURL,4)
     }
     if(this.ids[index]===-1) {
       const s=samplePlanet(name,this.names[index+1],local,this.state)
