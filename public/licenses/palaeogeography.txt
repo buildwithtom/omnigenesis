@@ -1,0 +1,26 @@
+OmniGenesis palaeogeography atlas
+
+The coastline data are from A. T. Kocsis and C. R. Scotese, PaleoMAP
+PaleoCoastlines data, version 7.2 (2023).
+https://doi.org/10.5281/zenodo.7828387
+
+The authors distribute the data under Creative Commons Attribution 4.0
+International. This atlas is an adaptation under the same licence.
+https://creativecommons.org/licenses/by/4.0/
+
+A. T. Kocsis and C. R. Scotese (2021), Mapping paleocoastlines and continental
+flooding during the Phanerozoic, Earth-Science Reviews 213, 103463.
+https://doi.org/10.1016/j.earscirev.2020.103463
+
+OmniGenesis rasterised the CS land polygons in the original longitude and
+latitude coordinate system at 512 by 256 pixels per epoch. The four images
+are stacked from oldest to youngest. The upper three show reconstructions
+at 400, 300 and 200 million years ago. The bottom image approximates 100
+million years ago by averaging the coastal distance fields from the adjacent
+105 and 95 million year reconstructions.
+
+Each grayscale sample encodes signed distance from a coastline in image
+pixels. The shoreline lies at 0.5, with lighter values inland. Longitudes
+wrap at 180 degrees. Latitude runs north to south within each image. Blends
+between time samples illustrate large-scale change. Relief, lighting and
+surface materials are artistic additions.

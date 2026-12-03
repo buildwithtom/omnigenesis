@@ -1,0 +1,28 @@
+OmniGenesis — Earth artwork and sound
+
+The crust material was generated for OmniGenesis from seeded spherical noise,
+fault fields and impact relief. scripts/make-crust.mjs reproduces the material.
+The nebula, stellar field, atmospheric layers and orbital planet surfaces are
+original procedural artwork. Eight WebP fallback frames are shader renders.
+
+The two inlet reconstruction plates were generated specifically for OmniGenesis
+using the built-in OpenAI image generation tool. They are illustrative scenes.
+The same local artwork supplies the animated WebGL views and static fallbacks.
+
+world-without-life.webp — A water-level view over a bare basalt bench as a
+slate-green swell breaks in a volcanic inlet. Low straw-coloured daylight
+picks out wet rock and whitewater beneath a storm sky.
+
+first-spark.webp — A handspan above a shallow volcanic seafloor, a torn
+microbial mat exposes dark and ochre sediment laminations. Filtered daylight
+from the rippling surface reaches the mat through mineral-green water.
+
+The water mask was traced for the shoreline plate. The swell, refraction,
+suspended sediment and underwater lighting are animated locally.
+
+The late tectonic sequence incorporates the PaleoMAP PaleoCoastlines dataset
+by A. T. Kocsis and C. R. Scotese. See palaeogeography.txt for attribution,
+licensing, dates and the changes made for the atlas.
+
+All audio is generated locally with Web Audio. Instrument Serif, IBM Plex Mono
+and Radley are distributed with the accompanying SIL Open Font Licenses.
